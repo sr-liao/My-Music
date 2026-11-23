@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "write-spec": {
+      "source": "anthropics/knowledge-work-plugins",
+      "commit": "0e0fcacddcc892eb92a1b7873ff9d68159c47571",
+      "sourceType": "github",
+      "skillPath": "product-management/skills/write-spec/SKILL.md",
+      "computedHash": "0707e60bcc945c0ce1fd843161065a7bcd906552fb26183b1554b0eef3d1d739"
+    }
+  }
+}
