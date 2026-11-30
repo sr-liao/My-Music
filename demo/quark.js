@@ -239,28 +239,46 @@ function saveOnce(client, share, selected) {
     return transfers.get(key);
 }
 
-async function downloadShareAudio(url, { client = createQuarkClient(), fid, output = 'downloads', passcode } = {}) {
-    const share = await scanShare(client, url, passcode);
-    if (!share.audio.size) throw new Error('分享里没有找到音频文件。');
-    if (!fid && share.audio.size > 1) {
-        throw new Error(`找到 ${share.audio.size} 首音频。先用 --list 查看，再用 --fid 指定一首。`);
+function selectAudio(audio, fid) {
+    if (!audio.size) throw new Error('分享里没有找到音频文件。');
+    if (!fid && audio.size > 1) {
+        throw new Error(`找到 ${audio.size} 首音频，请从列表中指定一首。`);
     }
-    const selected = fid ? share.audio.get(fid) : share.audio.values().next().value;
+    const selected = fid ? audio.get(fid) : audio.values().next().value;
     if (!selected) throw new Error('指定的 FID 不在该分享的音频列表中。');
     if (basename(selected.filename) !== selected.filename || /[\\/\0]/.test(selected.filename)) {
         throw new Error('分享中的音频文件名无效。');
     }
-    if (typeof selected.grant !== 'string' || !selected.grant) {
-        throw new Error('分享没有返回选中文件的转存授权。');
-    }
+    return selected;
+}
 
-    const directory = resolve(output);
-    const destination = join(directory, selected.filename);
+async function localDestination(output, filename) {
+    const destination = resolve(output, filename);
     const existing = await lstat(destination).catch(error => {
         if (error.code !== 'ENOENT') throw error;
         return null;
     });
-    if (existing) throw new Error(`本地已有同名文件，请选择其他下载目录：${selected.filename}`);
+    if (existing) throw new Error(`本地已有同名文件，请选择其他下载目录：${filename}`);
+    return destination;
+}
+
+async function publishAudio(file, destination, selected, expectedSize) {
+    const { size } = await stat(file);
+    if (size === 0 || [selected.size, expectedSize].some(expected => Number.isSafeInteger(expected) && expected !== size)) {
+        throw new Error('下载音频的大小和网盘清单不符。');
+    }
+    await link(file, destination);
+    return { filePath: destination, filename: selected.filename, size };
+}
+
+async function downloadShareAudio(url, { client = createQuarkClient(), fid, output = 'downloads', passcode } = {}) {
+    const share = await scanShare(client, url, passcode);
+    const selected = selectAudio(share.audio, fid);
+    if (typeof selected.grant !== 'string' || !selected.grant) {
+        throw new Error('分享没有返回选中文件的转存授权。');
+    }
+    const directory = resolve(output);
+    const destination = await localDestination(output, selected.filename);
 
     const savedFid = await saveOnce(client, share, selected);
     const info = await client.request('/open/v1/file/get_download_url', { body: { fid: savedFid } });
@@ -270,15 +288,10 @@ async function downloadShareAudio(url, { client = createQuarkClient(), fid, outp
     try {
         const file = join(temp, 'audio');
         await pipeline(Readable.fromWeb(await client.download(info.download_url)), createWriteStream(file, { flags: 'wx' }));
-        const { size } = await stat(file);
-        if (size === 0 || [selected.size, info.size].some(expected => Number.isSafeInteger(expected) && expected !== size)) {
-            throw new Error('下载音频的大小和网盘清单不符。');
-        }
-        await link(file, destination);
-        return { filePath: destination, filename: selected.filename, size };
+        return await publishAudio(file, destination, selected, info.size);
     } finally {
         await rm(temp, { recursive: true, force: true });
     }
 }
 
-module.exports = { createQuarkClient, downloadShareAudio, getAudioFiles, shareLink };
+module.exports = { audioExtension, createQuarkClient, downloadShareAudio, getAudioFiles, localDestination, publishAudio, selectAudio, shareLink, validFid };
