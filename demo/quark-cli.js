@@ -1,8 +1,9 @@
 const { spawn } = require('node:child_process');
-const { createHash, randomUUID } = require('node:crypto');
+const { createHash } = require('node:crypto');
 const { constants } = require('node:fs');
-const { copyFile, mkdir, mkdtemp, open, readFile, realpath, rm } = require('node:fs/promises');
+const { copyFile, mkdir, mkdtemp, readFile, realpath, rm } = require('node:fs/promises');
 const { tmpdir } = require('node:os');
+const { createInterface } = require('node:readline');
 const { dirname, isAbsolute, join, relative, resolve, sep } = require('node:path');
 const { audioExtension, localDestination, publishAudio, selectAudio, shareLink, validFid } = require('./quark');
 
@@ -48,31 +49,25 @@ function createOfficialQuarkClient({ script } = {}) {
     async function run(cwd, action, ...args) {
         entry ??= script ? Promise.resolve(resolve(script)) : prepareBundledScript();
         const cli = await entry;
-        const path = join(cwd, randomUUID() + '.jsonl');
-        const output = await open(path, 'wx', 0o600);
-        let status;
-        try {
-            status = await new Promise(resolve => {
-                const child = spawn(process.execPath, [cli, action, ...args], {
-                    cwd,
-                    stdio: ['ignore', output.fd, action === 'login' ? 'inherit' : 'ignore'],
-                    signal: AbortSignal.timeout(16 * 60_000),
-                });
-                let error;
-                child.on('error', cause => { error = cause; });
-                child.once('close', code => resolve({ code, error }));
-            });
-        } finally {
-            await output.close();
-        }
-        const rows = (await readFile(path, 'utf8')).split(/\r?\n/).flatMap(line => {
-            try {
-                const row = JSON.parse(line);
-                return row?.type === 'result' ? [row] : [];
-            } catch {
-                return [];
-            }
+        const onProgress = typeof args.at(-1) === 'function' ? args.pop() : undefined;
+        const child = spawn(process.execPath, [cli, action, ...args], {
+            cwd,
+            stdio: ['ignore', 'pipe', action === 'login' ? 'inherit' : 'ignore'],
+            signal: AbortSignal.timeout(16 * 60_000),
         });
+        let error;
+        child.on('error', cause => { error = cause; });
+        const closed = new Promise(resolve => child.once('close', code => resolve({ code, error })));
+        const rows = [];
+        for await (const line of createInterface({ input: child.stdout, crlfDelay: Infinity })) {
+            let row;
+            try { row = JSON.parse(line); } catch { continue; }
+            if (row?.type === 'result') rows.push(row);
+            if (onProgress && row?.type === 'progress' && row.action === action && Number.isFinite(row.data?.current)) {
+                onProgress({ transferred: row.data.current, total: row.data.total });
+            }
+        }
+        const status = await closed;
         const result = rows.findLast(row => row.action === action) ?? rows.findLast(row => row.code !== 0);
         if (status.error?.name === 'AbortError') throw new Error(`夸克 ${action} 超时。`);
         if (result?.code === -104 || /无法识别当前 Agent 环境/.test(result?.msg ?? '')) {
@@ -172,11 +167,11 @@ function createOfficialQuarkClient({ script } = {}) {
         return fid;
     }
 
-    async function download(input, { fid, output = 'downloads', passcode } = {}) {
+    async function download(input, { fid, output = 'downloads', passcode, metadata, onProgress } = {}) {
         const args = shareArgs(input, passcode);
         return scratch(async cwd => {
             const selected = selectAudio(await readShare(cwd, args), fid);
-            const destination = await localDestination(output, selected.filename);
+            const destination = await localDestination(output, selected.filename, metadata);
             const shareId = new URL(args[1]).pathname.split('/')[2];
             const id = createHash('sha256').update(JSON.stringify([shareId, selected.fid])).digest('hex').slice(0, 24);
             if (!transfers.has(id)) {
@@ -186,8 +181,10 @@ function createOfficialQuarkClient({ script } = {}) {
             const savedFid = await transfers.get(id);
             await mkdir(dirname(destination), { recursive: true });
             return inTemp(join(dirname(destination), '.quark-'), async directory => {
-                const result = await run(cwd, 'download', '--fid', savedFid, '--output-dir', directory);
-                return publishAudio(await ownFile(directory, result?.filePath), destination, selected);
+                const args = ['--fid', savedFid, '--output-dir', directory];
+                const result = await run(cwd, 'download', ...args, ...(onProgress ? [onProgress] : []));
+                const local = await publishAudio(await ownFile(directory, result?.filePath), destination, selected, undefined, metadata);
+                return { ...local, cleanupWarning: '本地下载已完成。官方 Skill 未提供清理转存文件的命令。' };
             });
         });
     }

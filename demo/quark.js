@@ -1,12 +1,13 @@
-const { createHash, randomUUID } = require('node:crypto');
+const { createHash } = require('node:crypto');
 const { createWriteStream } = require('node:fs');
-const { link, lstat, mkdir, mkdtemp, rm, stat } = require('node:fs/promises');
-const { basename, join, resolve } = require('node:path');
+const { lstat, mkdir, mkdtemp, rm, stat } = require('node:fs/promises');
+const { basename, dirname, join, resolve } = require('node:path');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { setTimeout: delay } = require('node:timers/promises');
 
-const apiOrigin = 'https://open-api-drive.quark.cn';
+const { bindQuarkApi, createQuarkClient } = require('./quark-api');
+const { publishSongFiles, songOutputDirectory } = require('./song-assets');
 const sharePageSize = 50;
 const audioExtension = /\.(mp3|flac|wav|m4a|aac|ogg|opus|ape|aiff?|wma)$/i;
 
@@ -24,106 +25,34 @@ function shareLink(value) {
     return null;
 }
 
-function createQuarkClient({
-    clientId = process.env.QUARK_CLIENT_ID,
-    signKey = process.env.QUARK_SIGN_KEY,
-    accessToken = process.env.QUARK_ACCESS_TOKEN,
-    fetchImpl = fetch,
-} = {}) {
-    if (!clientId || !signKey || !accessToken) {
-        throw new Error('请配置你自己的夸克应用凭据 QUARK_CLIENT_ID、QUARK_SIGN_KEY 和 QUARK_ACCESS_TOKEN。');
-    }
-    if ([clientId, accessToken].some(value => !/^[\x21-\x7e]+$/.test(value) || /[;,"]/.test(value))) {
-        throw new Error('夸克应用 ID 或访问令牌格式无效。');
-    }
-
-    async function send(url, options) {
-        try {
-            return await fetchImpl(url, options);
-        } catch (error) {
-            const code = error.cause?.code;
-            throw new Error('夸克 HTTP 请求失败' + (code ? `（${code}）` : '。'));
-        }
-    }
-
-    async function request(path, { method = 'POST', query = {}, body } = {}) {
-        const url = new URL(path, apiOrigin);
-        if (url.origin !== apiOrigin) throw new Error('无效的夸克 API 地址。');
-        url.searchParams.set('req_id', randomUUID());
-        url.searchParams.set('access_token', accessToken);
-        for (const [key, value] of Object.entries(query)) {
-            if (value != null) url.searchParams.set(key, String(value));
-        }
-        const time = String(Date.now());
-        const signature = createHash('sha256').update(`${method}&${url.pathname}&${time}&${signKey}`).digest('hex');
-        const response = await send(url, {
-            method,
-            headers: {
-                accept: 'application/json',
-                'content-type': 'application/json',
-                'x-pan-client-id': clientId,
-                'x-pan-tm': time,
-                'x-pan-token': signature,
-            },
-            body: body === undefined ? undefined : JSON.stringify(body),
-            redirect: 'error',
-            signal: AbortSignal.timeout(30_000),
-        });
-        if (!response.ok) {
-            await response.body?.cancel();
-            throw new Error(`夸克 ${path} 请求失败（HTTP ${response.status}）。`);
-        }
-        const result = await response.json();
-        if (result?.status !== 0 || result.errno || !result.data) {
-            throw new Error(`夸克 ${path} 返回错误（${result?.errno || result?.status || '未知错误'}）。`);
-        }
-        return result.data;
-    }
-
-    async function download(url) {
-        let target = new URL(url);
-        const signal = AbortSignal.timeout(5 * 60_000);
-        for (let count = 0; count <= 5; count++) {
-            if (target.protocol !== 'https:' || target.username || target.password) {
-                throw new Error('夸克返回的下载地址无效。');
-            }
-            const headers = {};
-            if (target.port === '' && (target.hostname === 'quark.cn' || target.hostname.endsWith('.quark.cn'))) {
-                headers.cookie = `x_pan_client_id=${clientId};x_pan_access_token=${accessToken}`;
-            }
-            const response = await send(target, { method: 'GET', headers, redirect: 'manual', signal });
-            if ([301, 302, 303, 307, 308].includes(response.status)) {
-                const location = response.headers.get('location');
-                await response.body?.cancel();
-                if (!location) throw new Error('下载重定向缺少目标地址。');
-                target = new URL(location, target);
-                continue;
-            }
-            if (!response.ok || !response.body || /(?:text\/html|application\/json)/i.test(response.headers.get('content-type') ?? '')) {
-                await response.body?.cancel();
-                throw new Error(`夸克未返回音频（HTTP ${response.status}）。`);
-            }
-            return response.body;
-        }
-        throw new Error('夸克下载重定向次数过多。');
-    }
-
-    return { request, download };
-}
-
 function validFid(value) {
-    return typeof value === 'string' && /^[\w.|:-]+$/.test(value);
+    return typeof value === 'string' && /^[\w.|:~-]+$/.test(value) && value !== '~';
 }
 
-async function scanShare(client, input, passcode) {
+function fileIdentity(fid) {
+    // IDs starting with "~" are fully opaque and can differ between requests.
+    return typeof fid === 'string' ? fid.split('~', 1)[0] || undefined : undefined;
+}
+
+function sameSavedFile(first, second) {
+    if (!second) return false;
+    if (first.fid === second.fid) return true;
+    const firstId = fileIdentity(first.fid);
+    const secondId = fileIdentity(second.fid);
+    if (firstId && secondId) return firstId === secondId;
+    // Both entries were uniquely matched inside the same Demo transfer directory.
+    return first.created_at != null && first.created_at === second.created_at
+        && first.updated_at === second.updated_at && first.filename === second.filename && first.size === second.size;
+}
+
+async function scanShare(api, input, passcode) {
     const share = shareLink(input);
     if (!share) throw new Error('请输入有效的夸克网盘分享链接。');
     const url = new URL(share);
     const pwdId = url.pathname.split('/')[2];
-    const browsing = { pr: 'ucpro', fr: 'third' };
-    const root = await client.request('/open/v1/share/detail', { query: browsing, body: {
-        pwd_id: pwdId, passcode: passcode ?? url.searchParams.get('pwd') ?? '', page: 1, size: sharePageSize, force: 0,
-    } });
+    const root = await api.getShareDetail({
+        pwdId, passcode: passcode ?? url.searchParams.get('pwd') ?? '', size: sharePageSize,
+    });
     const stoken = root.token_info?.stoken;
     if (typeof stoken !== 'string' || !stoken) throw new Error('分享详情缺少授权令牌。');
 
@@ -133,11 +62,8 @@ async function scanShare(client, input, passcode) {
     for (const folder of folders) {
         const seen = new Set();
         for (let page = 1; ; page++) {
-            const files = folder.fid === '0' && page === 1 ? root.detail_info?.list
-                : (await client.request('/open/v1/share/page_detail', { method: 'GET', query: {
-                    ...browsing, pwd_id: pwdId, stoken, pdir_fid: folder.fid, _page: page,
-                    _size: sharePageSize, _fetch_total: 1, _fetch_share: 1,
-                } })).list;
+            const files = folder.fid === '0' && page === 1 && root.list != null ? root.list
+                : (await api.getSharePage({ pwdId, stoken, folderFid: folder.fid, page, size: sharePageSize })).list;
             if (!Array.isArray(files)) throw new Error('夸克未返回有效的分享文件列表。');
             if (page > 1 && files.length && files.every(file => seen.has(file?.fid))) {
                 throw new Error('夸克重复返回同一页，无法确认完整文件列表。');
@@ -163,26 +89,29 @@ async function scanShare(client, input, passcode) {
 }
 
 async function getAudioFiles(url, { client = createQuarkClient(), passcode } = {}) {
-    const { audio } = await scanShare(client, url, passcode);
+    const { audio } = await scanShare(client.api ?? bindQuarkApi(client), url, passcode);
     return [...audio.values()].map(({ fid, filename, path, size }) => ({ fid, filename, path, size }));
 }
 
-async function findSavedFile(client, directoryFid, selected) {
-    const matches = new Set();
+async function findSavedFile(api, directoryFid, selected) {
+    const matches = new Map();
     const cursors = new Set();
     let cursor;
     do {
-        const page = await client.request('/open/v1/file/list', { body: {
-            parent_fid: directoryFid, sort: 'updated_at:desc', size: 50, query_cursor: cursor,
-        } });
+        const page = await api.listFiles({ folderFid: directoryFid, cursor });
         if (typeof page.last_page !== 'boolean' || (page.file_list != null && !Array.isArray(page.file_list))) {
             throw new Error('夸克转存目录返回了无效的文件列表。');
         }
         for (const file of page.file_list ?? []) {
             if (String(file?.file_type) === '1' && file.filename === selected.filename
                 && (!Number.isSafeInteger(selected.size) || file.size === selected.size)) {
-                if (!validFid(file.fid)) throw new Error('夸克未返回转存后的文件 ID。');
-                matches.add(file.fid);
+                if (!validFid(file.fid)) throw new Error('夸克返回的转存文件 ID 缺失或格式无效。');
+                const parent = fileIdentity(file.parent_fid);
+                const directory = fileIdentity(directoryFid);
+                if (parent && directory && parent !== directory) {
+                    throw new Error('夸克返回的文件不在本次转存目录中。');
+                }
+                matches.set(fileIdentity(file.fid) ?? file.fid, file);
             }
         }
         if (page.last_page) break;
@@ -195,48 +124,95 @@ async function findSavedFile(client, directoryFid, selected) {
     return matches.values().next().value;
 }
 
-async function ensureSaved(client, { pwdId, stoken }, selected) {
+async function ensureSaved(api, { pwdId, stoken }, selected) {
     const key = createHash('sha256').update(JSON.stringify([pwdId, selected.fid])).digest('hex').slice(0, 24);
-    const { fid: folderFid } = await client.request('/open/v1/dir', { body: { dir_path: 'My-Music-Demo-' + key } });
+    const { fid: folderFid } = await api.createDirectory({ path: 'My-Music-Demo-' + key });
     if (!validFid(folderFid)) throw new Error('夸克未返回转存目录 ID。');
-    const existing = await findSavedFile(client, folderFid, selected);
-    if (existing) return existing;
+    const existing = await findSavedFile(api, folderFid, selected);
+    if (existing) return { file: existing, folderFid };
 
-    const { task_id: taskId } = await client.request('/open/v1/share/saveas', { body: {
-        pwd_id: pwdId, stoken, fid_list: [selected.fid],
-        fid_token_list: [selected.grant], to_pdir_fid: folderFid,
-    } });
-    if (!taskId) throw new Error('夸克未返回转存任务 ID。');
-
+    const transfer = await api.saveShareFiles({
+        pwdId, stoken, fids: [selected.fid], grants: [selected.grant], folderFid,
+    });
+    let task = transfer;
     const until = Date.now() + 15 * 60_000;
     while (Date.now() < until) {
-        const task = await client.request('/open/v1/task/query', { body: { task_id: taskId } });
         if (task.status === 2) {
-            if (task.save_as?.to_pdir_fid && task.save_as.to_pdir_fid !== folderFid) {
+            const taskFolder = fileIdentity(task.save_as?.to_pdir_fid);
+            const directory = fileIdentity(folderFid);
+            if (taskFolder && directory && taskFolder !== directory) {
                 throw new Error('夸克未将音频转存到本次目录。');
             }
-            const saved = await findSavedFile(client, folderFid, selected);
+            const saved = await findSavedFile(api, folderFid, selected);
             if (!saved) throw new Error('转存已完成，但目录中没有找到选中的音频。');
-            return saved;
+            return { file: saved, folderFid };
         }
-        if (task.status !== 0 && task.status !== 1) {
+        if (task.status !== undefined && task.status !== 0 && task.status !== 1) {
             throw new Error(`夸克转存任务未完成（${task.fail_code || task.status || '未知状态'}）。`);
         }
-        await delay(2000);
+        if (!transfer.task_id) throw new Error('夸克未返回转存任务 ID。');
+        if (task !== transfer) await delay(2000);
+        task = await api.getTask(transfer.task_id);
     }
     throw new Error('夸克转存任务等待超时。');
 }
 
 const inFlight = new WeakMap();
 
-function saveOnce(client, share, selected) {
+async function withSavedFile(client, api, share, selected, operation) {
     if (!inFlight.has(client)) inFlight.set(client, new Map());
     const transfers = inFlight.get(client);
     const key = JSON.stringify([share.pwdId, selected.fid]);
-    if (!transfers.has(key)) {
-        transfers.set(key, ensureSaved(client, share, selected).finally(() => transfers.delete(key)));
+    let transfer = transfers.get(key);
+    if (transfer?.cleanup) {
+        await transfer.cleanup;
+        transfer = transfers.get(key);
     }
-    return transfers.get(key);
+    if (!transfer) {
+        transfer = { savedFile: ensureSaved(api, share, selected), active: 0, keep: false };
+        transfers.set(key, transfer);
+    }
+
+    transfer.active++;
+    let savedFile;
+    let result;
+    try {
+        savedFile = await transfer.savedFile;
+        result = await operation(savedFile.file.fid);
+    } catch (error) {
+        transfer.keep = true;
+        throw error;
+    } finally {
+        transfer.active--;
+        if (transfer.active === 0) {
+            if (result && !transfer.keep) {
+                transfer.cleanup = cleanSavedFile(api, savedFile, selected)
+                    .finally(() => transfers.delete(key));
+                Object.assign(result, await transfer.cleanup);
+            } else {
+                transfers.delete(key);
+            }
+        }
+    }
+    return result;
+}
+
+async function cleanSavedFile(api, { file, folderFid }, selected) {
+    try {
+        // Confirm the same file is still in this transfer's directory.
+        const latest = await findSavedFile(api, folderFid, selected);
+        if (!sameSavedFile(file, latest)) {
+            throw new Error('转存目录中的文件已变化。');
+        }
+        await api.deleteSavedFile(latest.fid);
+        for (let attempt = 0; attempt < 5; attempt++) {
+            if (attempt > 0) await delay(500);
+            if (!await findSavedFile(api, folderFid, selected)) return { cleanup: 'deleted' };
+        }
+    } catch {
+        // The local download is complete even if Quark rejects cleanup.
+    }
+    return { cleanupWarning: '本地下载已完成，夸克转存副本未能确认清理，请在网盘中检查。' };
 }
 
 function selectAudio(audio, fid) {
@@ -252,8 +228,8 @@ function selectAudio(audio, fid) {
     return selected;
 }
 
-async function localDestination(output, filename) {
-    const destination = resolve(output, filename);
+async function localDestination(output, filename, metadata) {
+    const destination = resolve(songOutputDirectory(output, filename, metadata), filename);
     const existing = await lstat(destination).catch(error => {
         if (error.code !== 'ENOENT') throw error;
         return null;
@@ -262,36 +238,50 @@ async function localDestination(output, filename) {
     return destination;
 }
 
-async function publishAudio(file, destination, selected, expectedSize) {
+async function publishAudio(file, destination, selected, expectedSize, metadata) {
     const { size } = await stat(file);
     if (size === 0 || [selected.size, expectedSize].some(expected => Number.isSafeInteger(expected) && expected !== size)) {
         throw new Error('下载音频的大小和网盘清单不符。');
     }
-    await link(file, destination);
-    return { filePath: destination, filename: selected.filename, size };
+    const assets = await publishSongFiles(file, destination, metadata);
+    return { filePath: destination, filename: selected.filename, size, ...assets };
 }
 
-async function downloadShareAudio(url, { client = createQuarkClient(), fid, output = 'downloads', passcode } = {}) {
-    const share = await scanShare(client, url, passcode);
+async function downloadShareAudio(url, {
+    client = createQuarkClient(), fid, output = 'downloads', passcode, metadata, onProgress,
+} = {}) {
+    const api = client.api ?? bindQuarkApi(client);
+    const share = await scanShare(api, url, passcode);
     const selected = selectAudio(share.audio, fid);
     if (typeof selected.grant !== 'string' || !selected.grant) {
         throw new Error('分享没有返回选中文件的转存授权。');
     }
-    const directory = resolve(output);
-    const destination = await localDestination(output, selected.filename);
+    const destination = await localDestination(output, selected.filename, metadata);
+    const directory = dirname(destination);
 
-    const savedFid = await saveOnce(client, share, selected);
-    const info = await client.request('/open/v1/file/get_download_url', { body: { fid: savedFid } });
-    if (!info.download_url) throw new Error('夸克未返回文件下载地址。');
-    await mkdir(directory, { recursive: true });
-    const temp = await mkdtemp(join(directory, '.quark-'));
-    try {
-        const file = join(temp, 'audio');
-        await pipeline(Readable.fromWeb(await client.download(info.download_url)), createWriteStream(file, { flags: 'wx' }));
-        return await publishAudio(file, destination, selected, info.size);
-    } finally {
-        await rm(temp, { recursive: true, force: true });
-    }
+    return withSavedFile(client, api, share, selected, async savedFid => {
+        const info = await api.getDownloadUrl(savedFid);
+        if (!info.download_url) throw new Error('夸克未返回文件下载地址。');
+        await mkdir(directory, { recursive: true });
+        const temp = await mkdtemp(join(directory, '.quark-'));
+        try {
+            const file = join(temp, 'audio');
+            const total = [info.size, selected.size].find(size => Number.isSafeInteger(size) && size > 0);
+            const progress = async function* (source) {
+                let transferred = 0;
+                onProgress?.({ transferred, total });
+                for await (const chunk of source) {
+                    yield chunk;
+                    transferred += chunk.byteLength;
+                    onProgress?.({ transferred, total });
+                }
+            };
+            await pipeline(Readable.fromWeb(await client.download(info.download_url)), progress, createWriteStream(file, { flags: 'wx' }));
+            return await publishAudio(file, destination, selected, info.size, metadata);
+        } finally {
+            await rm(temp, { recursive: true, force: true });
+        }
+    });
 }
 
 module.exports = { audioExtension, createQuarkClient, downloadShareAudio, getAudioFiles, localDestination, publishAudio, selectAudio, shareLink, validFid };

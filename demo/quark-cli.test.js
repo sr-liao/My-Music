@@ -42,6 +42,7 @@ if (action === 'login') {
     fs.mkdirSync(output, { recursive: true });
     const filePath = path.join(output, 'song.flac');
     fs.writeFileSync(filePath, 'abc');
+    fs.writeSync(1, JSON.stringify({ type: 'progress', action, data: { current: 3, total: 3 } }) + '\n');
     result({ filePath });
 } else {
     result({}, 99);
@@ -55,8 +56,12 @@ if (action === 'login') {
         { fid: 'share-fid', filename: 'song.flac', path: 'song.flac', size: 3 },
     ]);
     for (const output of ['first', 'second']) {
-        const file = await downloadSongAudio(url, { client, output: join(dir, output) });
+        const progress = [];
+        const file = await downloadSongAudio(url, {
+            client, output: join(dir, output), onProgress: update => progress.push(update),
+        });
         assert.equal(await readFile(file.filePath, 'utf8'), 'abc');
+        assert.deepEqual(progress, [{ transferred: 3, total: 3 }]);
     }
     const commands = (await readFile(calls, 'utf8')).trim().split('\n').map(line => JSON.parse(line)[0]);
     assert.equal(commands.filter(action => action === 'saveas').length, 1);

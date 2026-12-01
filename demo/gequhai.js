@@ -51,7 +51,17 @@ async function getSongLinks(value) {
     const mp3URL = decodeLink(data?.mp3_extra_url);
     const flatURL = decodeLink(data?.mp3_extra_url2);
     if (!mp3URL && !flatURL) throw new Error('歌曲海播放页没有返回下载链接。');
-    return { cover: data?.mp3_cover, mp3URL, flatURL };
+    const coverValue = data?.mp3_cover;
+    const cover = typeof coverValue === 'string' && coverValue.trim() && URL.canParse(coverValue, url)
+        ? new URL(coverValue, url).href : undefined;
+    const lyrics = ['#content-lrc2', '#content-lrc'].map(selector => {
+        const element = $(selector).clone();
+        element.find('br').replaceWith('\n');
+        return element.text().trim();
+    }).find(Boolean);
+    const artist = typeof data?.mp3_author === 'string' ? data.mp3_author.trim() || undefined : undefined;
+    const title = typeof data?.mp3_title === 'string' ? data.mp3_title.trim() || undefined : undefined;
+    return { cover, lyrics, artist, title, mp3URL, flatURL };
 }
 
 function parseData(html) {
