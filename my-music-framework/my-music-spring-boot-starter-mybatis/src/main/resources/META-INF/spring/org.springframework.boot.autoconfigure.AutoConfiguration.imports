@@ -1,0 +1,3 @@
+com.purple.music.framework.datasource.config.MyMusicDataSourceAutoConfiguration
+com.purple.music.framework.mybatis.config.MyMusicMybatisAutoConfiguration
+com.purple.music.framework.translate.config.MyMusicTranslateAutoConfiguration

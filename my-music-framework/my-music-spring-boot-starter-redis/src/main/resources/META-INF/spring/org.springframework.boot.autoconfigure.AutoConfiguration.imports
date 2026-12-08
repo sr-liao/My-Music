@@ -1,0 +1,2 @@
+com.purple.music.framework.redis.config.MyMusicRedisAutoConfiguration
+com.purple.music.framework.redis.config.MyMusicCacheAutoConfiguration

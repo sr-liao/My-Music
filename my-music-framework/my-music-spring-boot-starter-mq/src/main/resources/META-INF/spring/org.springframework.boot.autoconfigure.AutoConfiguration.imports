@@ -1,0 +1,3 @@
+com.purple.music.framework.mq.redis.config.MyMusicRedisMQProducerAutoConfiguration
+com.purple.music.framework.mq.redis.config.MyMusicRedisMQConsumerAutoConfiguration
+com.purple.music.framework.mq.rabbitmq.config.MyMusicRabbitMQAutoConfiguration

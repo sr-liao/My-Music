@@ -1,0 +1,4 @@
+com.purple.music.framework.idempotent.config.MyMusicIdempotentConfiguration
+com.purple.music.framework.lock4j.config.MyMusicLock4jConfiguration
+com.purple.music.framework.ratelimiter.config.MyMusicRateLimiterConfiguration
+com.purple.music.framework.signature.config.MyMusicApiSignatureAutoConfiguration

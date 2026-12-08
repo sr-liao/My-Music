@@ -1,0 +1,2 @@
+com.purple.music.framework.quartz.config.MyMusicQuartzAutoConfiguration
+com.purple.music.framework.quartz.config.MyMusicAsyncAutoConfiguration

@@ -1,0 +1,7 @@
+com.purple.music.framework.apilog.config.MyMusicApiLogAutoConfiguration
+com.purple.music.framework.jackson.config.MyMusicJacksonAutoConfiguration
+com.purple.music.framework.swagger.config.MyMusicSwaggerAutoConfiguration
+com.purple.music.framework.web.config.MyMusicWebAutoConfiguration
+com.purple.music.framework.xss.config.MyMusicXssAutoConfiguration
+com.purple.music.framework.banner.config.MyMusicBannerAutoConfiguration
+com.purple.music.framework.encrypt.config.MyMusicApiEncryptAutoConfiguration

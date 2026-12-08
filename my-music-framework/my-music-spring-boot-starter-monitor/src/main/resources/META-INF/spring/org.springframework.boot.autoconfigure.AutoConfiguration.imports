@@ -1,0 +1,2 @@
+com.purple.music.framework.tracer.config.MyMusicTracerAutoConfiguration
+com.purple.music.framework.tracer.config.MyMusicMetricsAutoConfiguration

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="%BASE_URL%favicon.ico?v=4" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      id="app-theme-color"
+      name="theme-color"
+      content="#f8fafc"
+      data-light="#ffffff"
+      data-dark="#111827"
+    />
+    <title>%VITE_APP_TITLE%</title>
+    <script>
+      let startupDark = matchMedia('(prefers-color-scheme: dark)').matches
+      try {
+        // Match the saved theme before Vue mounts (web-storage-cache stores the value in `v`).
+        const savedTheme = JSON.parse(localStorage.getItem('themeMode') || 'null')
+        if (savedTheme && savedTheme.e > Date.now()) {
+          const mode = JSON.parse(savedTheme.v)
+          if (mode === 'light' || mode === 'dark') {
+            document.documentElement.dataset.loadingTheme = mode
+            startupDark = mode === 'dark'
+          }
+        }
+      } catch {
+        // Let the CSS use the system theme when the saved preference cannot be read.
+      }
+      const appThemeColor = document.getElementById('app-theme-color')
+      const windowColor = startupDark ? appThemeColor.dataset.dark : '#f8fafc'
+      appThemeColor.content = windowColor
+      document.documentElement.style.setProperty('--app-window-color', windowColor)
+    </script>
+    <style>
+      .app-window-drag {
+        display: none;
+      }
+
+      @media (display-mode: window-controls-overlay) {
+        :root {
+          --app-window-top: calc(env(titlebar-area-y, 0px) + env(titlebar-area-height, 0px));
+        }
+
+        :root:has(.app-layout-titlebar) {
+          --app-window-top: max(
+            var(--top-tool-height, 50px),
+            calc(env(titlebar-area-y, 0px) + env(titlebar-area-height, 0px))
+          );
+        }
+
+        #app {
+          box-sizing: border-box;
+          padding-top: var(--app-window-top);
+          background-image: linear-gradient(var(--app-window-color, #f8fafc) 0 0);
+          background-repeat: no-repeat;
+          background-position: env(titlebar-area-x, 0px) env(titlebar-area-y, 0px);
+          background-size: env(titlebar-area-width, 0px) env(titlebar-area-height, 0px);
+        }
+
+        .app-window-drag {
+          position: fixed;
+          z-index: 2147483647;
+          top: env(titlebar-area-y, 0px);
+          left: env(titlebar-area-x, 0px);
+          display: block;
+          width: env(titlebar-area-width, 0px);
+          height: env(titlebar-area-height, 0px);
+          -webkit-app-region: drag;
+          app-region: drag;
+        }
+
+        body:has(.app-layout-titlebar) .app-window-drag {
+          visibility: hidden;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-window-drag" aria-hidden="true"></div>
+    <div id="app">
+      <style>
+        body {
+          margin: 0;
+        }
+
+        .app-loading {
+          --loading-center: #ebf2ff;
+          --loading-edge: var(--app-window-color, #f8fafc);
+          --loading-dark-center: #1c2b46;
+          --loading-dark-edge: var(--app-window-color, #111827);
+
+          display: grid;
+          min-height: calc(100vh - var(--app-window-top, 0px));
+          min-height: calc(100dvh - var(--app-window-top, 0px));
+          place-items: center;
+          background: radial-gradient(
+            ellipse at center,
+            var(--loading-center),
+            var(--loading-edge) 64%
+          );
+        }
+
+        :root[data-loading-theme='dark'] .app-loading {
+          --loading-center: var(--loading-dark-center);
+          --loading-edge: var(--loading-dark-edge);
+        }
+
+        @media (prefers-color-scheme: dark) {
+          :root:not([data-loading-theme]) .app-loading {
+            --loading-center: var(--loading-dark-center);
+            --loading-edge: var(--loading-dark-edge);
+          }
+        }
+
+        .app-loading-mark {
+          display: grid;
+          grid-template-columns: repeat(2, 16px);
+          gap: 7px;
+        }
+
+        .app-loading-tile {
+          height: 16px;
+          border-radius: 5px;
+          background: #4176ed;
+          animation: app-loading-wave 1.4s ease-in-out infinite;
+        }
+
+        .app-loading-tile:nth-child(2) {
+          background: #6c99f7;
+          animation-delay: -1.24s;
+        }
+
+        .app-loading-tile:nth-child(3) {
+          background: #81a9fa;
+          animation-delay: -0.92s;
+        }
+
+        .app-loading-tile:nth-child(4) {
+          background: #3263de;
+          animation-delay: -1.08s;
+        }
+
+        @keyframes app-loading-wave {
+          0%,
+          62%,
+          100% {
+            opacity: 0.5;
+            transform: translateY(0) scale(0.85);
+          }
+
+          27% {
+            opacity: 1;
+            transform: translateY(-4px) scale(1.1);
+          }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .app-loading-tile {
+            animation: none;
+          }
+        }
+      </style>
+      <div class="app-loading" role="status" aria-label="正在加载">
+        <div class="app-loading-mark" aria-hidden="true">
+          <span class="app-loading-tile"></span>
+          <span class="app-loading-tile"></span>
+          <span class="app-loading-tile"></span>
+          <span class="app-loading-tile"></span>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

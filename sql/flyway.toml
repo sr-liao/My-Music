@@ -1,0 +1,7 @@
+[environments.local]
+url = "jdbc:h2:file:./data/my-music;MODE=MySQL;DATABASE_TO_LOWER=TRUE;NON_KEYWORDS=VALUE;AUTO_SERVER=TRUE"
+user = "sa"
+password = ""
+
+[flyway]
+locations = ["filesystem:./sql/migration"]

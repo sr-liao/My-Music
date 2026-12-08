@@ -1,0 +1,2 @@
+com.purple.music.framework.websocket.config.MyMusicWebSocketAutoConfiguration
+com.purple.music.framework.sse.config.MyMusicSseAutoConfiguration

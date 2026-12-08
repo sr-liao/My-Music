@@ -1,0 +1,3 @@
+com.purple.music.framework.security.config.MyMusicSecurityAutoConfiguration
+com.purple.music.framework.security.config.MyMusicWebSecurityConfigurerAdapter
+com.purple.music.framework.operatelog.config.MyMusicOperateLogConfiguration
