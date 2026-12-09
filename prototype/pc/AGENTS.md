@@ -12,4 +12,10 @@ Build app UI in `src/`. Keep `.openai/hosting.json`, `worker/index.js`, `scripts
 
 Keep layout and player modes aligned with `../../docs/music-pc-pwa-prototype-v0.3.md`. Use `../app/src/prototype.css` as the source for My Music light and dark colors. Run `npm run test:theme` after changing theme tokens. PC Web and installed PWA share one interface and playback session model. Show only the native system controls supplied by the browser.
 
-Render song lists as a single column at every viewport width, including recommendations and recently played on the discovery screen.
+Render song lists as a single column at every viewport width, including recommendations and recently played on the discovery screen. Use alternating row backgrounds and inset the covers from the row edge.
+
+Use “曲库” as the library name throughout the PC interface.
+
+Use icon-only controls for sidebar settings and toolbar installation. Use a monitor with a downward arrow for installation, following Chrome’s PWA install symbol. Align the sidebar toggle to the right when expanded and center it when collapsed. Keep the navigation icons visible and hide the settings control when collapsed.
+
+Keep the discovery page’s featured recommendations compact, with 3px corners, a roughly 2.14:1 lead card, and square companion cards at the same height. Keep the top toolbar outside the scrolling content and omit the divider beneath it.

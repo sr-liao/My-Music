@@ -1,8 +1,8 @@
-const cacheName = 'my-music-pc-shell-v1';
+const cacheName = 'my-music-pc-shell-v2';
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache =>
-    cache.addAll(['/', '/manifest.webmanifest', '/media/icon-192.png', '/media/icon-512.png'])));
+    cache.addAll(['/', '/manifest.webmanifest', '/media/logo-32.png', '/media/logo-180.png', '/media/logo-192.png', '/media/logo-512.png'])));
 });
 
 self.addEventListener('activate', event => {

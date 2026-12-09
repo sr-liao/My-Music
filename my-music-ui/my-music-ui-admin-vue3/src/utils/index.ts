@@ -1,7 +1,7 @@
 import { toNumber } from 'lodash-es'
 import { isObject } from './is'
 
-export const appIconUrl = `${import.meta.env.BASE_URL}favicon.ico?v=4`
+export const appIconUrl = `${import.meta.env.BASE_URL}pwa/logo-192.png`
 
 /**
  * @param str 需要转下划线的驼峰字符串

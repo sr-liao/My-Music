@@ -1,23 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowClockwise, ArrowDown, DownloadSimple, ArrowLeft, ArrowRight, ArrowUp,
-  CaretDown, CaretRight, ChartBar, Check, ClockCounterClockwise, Compass, Disc, DotsThree,
+  ArrowClockwise, ArrowDown, ArrowLeft, ArrowRight, ArrowUp,
+  CaretDown, CaretLeft, CaretRight, ChartBar, Check, ClockCounterClockwise, Compass, Disc, DotsThree,
   GearSix, Heart, List, MagnifyingGlass, Monitor, Moon, MusicNotes, Plus, Play,
   Queue, SignOut, Sparkle, Sun, UserCircle, UsersThree, X,
 } from '@phosphor-icons/react';
-import { IconButton, ImmersivePlayer, MiniPlayer, QueuePanel } from './Player';
+import { IconButton, ImmersivePlayer, MiniPlayer, QueuePanel } from './Player.jsx';
 import { artists, clock, dailyIds, demoLibrary, emptyLibrary, matches, media, mixes, read, save, sharedIds, songById } from './music';
-import { usePlayer, useWindowMode } from './player';
+import { usePlayer, useWindowMode } from './player.js';
 
 const shortcuts = [
   ['home', '发现音乐', Compass], ['daily', '每日推荐', Sparkle],
   ['artists', '歌手', UsersThree], ['charts', '排行榜', ChartBar],
 ];
 const personal = [
-  ['library', '共享曲库', Disc], ['favorites', '我的收藏', Heart], ['history', '最近播放', ClockCounterClockwise],
+  ['library', '曲库', Disc], ['favorites', '我的收藏', Heart], ['history', '最近播放', ClockCounterClockwise],
 ];
 const themes = [['system', '跟随系统', Monitor], ['light', '浅色', Sun], ['dark', '深色', Moon]];
 const colors = matchMedia('(prefers-color-scheme: dark)');
+const compactWindow = matchMedia('(max-width: 999px) and (min-width: 696px)');
 const defaultProfile = { name: '音乐旅人', key: 'demo' };
 const chartIds = ['love', 'rainbow', 'galaxy', 'nocturne', 'shore', 'city'];
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -74,6 +75,14 @@ function PageTitle({ name, description, children }) {
   return <header className="page-heading"><div><h1>{name}</h1>{description && <p>{description}</p>}</div>{children}</header>;
 }
 
+function InstallIcon({ size = 20, ...props }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>
+    <path d="M7 5H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M12 18v3m-4 0h8" />
+    <path d="M12 3v10m-3.5-3.5L12 13l3.5-3.5" />
+  </svg>;
+}
+
 function Appearance({ preference, onTheme, installed, install }) {
   return <>
     <PageTitle name="设置" />
@@ -88,7 +97,7 @@ function Appearance({ preference, onTheme, installed, install }) {
       <h2>桌面应用</h2>
       <div className="settings-row"><div><strong>{installed ? '已在桌面应用中打开' : '添加到桌面'}</strong>
         <p>{installed ? '使用系统窗口控件管理 My Music。' : '从桌面或程序坞快速打开 My Music。'}</p></div>
-        {!installed && <button className="button" onClick={install}><DownloadSimple size={17} /> 安装应用</button>}</div>
+        {!installed && <button className="button" onClick={install}><InstallIcon size={17} /> 安装应用</button>}</div>
     </section>
   </>;
 }
@@ -113,6 +122,9 @@ export function App() {
   const [dialog, setDialog] = useState(null);
   const [queueOpen, setQueueOpen] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const [compactByWidth, setCompactByWidth] = useState(compactWindow.matches);
+  const [sidebarOverride, setSidebarOverride] = useState(null);
+  const sidebarCollapsed = sidebarOverride ?? compactByWidth;
   const [notice, setNotice] = useState('');
   const [immersion, setImmersion] = useState('mini');
   const [fullscreen, setFullscreen] = useState(false);
@@ -121,6 +133,7 @@ export function App() {
   const scrollArea = useRef(null);
   const scrollPositions = useRef({});
   const searchField = useRef(null);
+  const mobileMenu = useRef(null);
   const miniCard = useRef(null);
   const stage = useRef(null);
   const expandFrom = useRef(null);
@@ -130,6 +143,13 @@ export function App() {
   const importTimer = useRef();
   const collapseTimer = useRef();
   const idleTimer = useRef();
+  useEffect(() => {
+    const update = () => setCompactByWidth(compactWindow.matches);
+    compactWindow.addEventListener('change', update);
+    update();
+    return () => compactWindow.removeEventListener('change', update);
+  }, []);
+
   const notify = useCallback(message => {
     setNotice(message);
     clearTimeout(noticeTimer.current);
@@ -389,27 +409,29 @@ export function App() {
   function home() {
     return <>
       <PageTitle name="发现音乐" />
-      <section className="featured" aria-label="精选推荐">
-        <article className="featured-hero">
-          <img src={media('nocturne.webp')} alt="" className="hero-image" />
-          <div className="hero-copy">
-            <span>为你推荐</span>
-            <h2>夜色留声</h2>
-            <p>给夜晚留一点声音</p>
-            <div className="hero-actions">
-              {playAll(mixes.night.songs, '播放歌单')}
-              <button type="button" className="hero-link" onClick={() => select('mix:night')}>查看歌单 <CaretRight size={14} /></button>
+      <section className="featured-region" aria-label="精选推荐">
+        <div className="featured">
+          <article className="featured-hero">
+            <img src={media('nocturne.webp')} alt="" className="hero-image" />
+            <div className="hero-copy">
+              <span>为你推荐</span>
+              <h2>夜色留声</h2>
+              <p>给夜晚留一点声音</p>
+              <div className="hero-actions">
+                {playAll(mixes.night.songs, '播放歌单')}
+                <button type="button" className="hero-link" onClick={() => select('mix:night')}>查看歌单 <CaretRight size={14} /></button>
+              </div>
             </div>
-          </div>
-        </article>
-        <button className="tile tile-warm" onClick={() => select('mix:coast')}>
-          <img src={media('rainbow-feature.webp')} alt="" /><span className="tile-caption"><strong>海风慢拍</strong><small>3 首歌曲</small></span>
-          <span className="tile-arrow"><ArrowRight size={17} /></span>
-        </button>
-        <button className="tile tile-favorite" onClick={() => select('favorites')}>
-          <img src={media('love.webp')} alt="" /><span className="tile-caption"><strong>我的收藏</strong><small>{library.favorites.length} 首歌曲</small></span>
-          <span className="tile-arrow"><Heart size={17} /></span>
-        </button>
+          </article>
+          <button className="tile tile-warm" onClick={() => select('mix:coast')}>
+            <img src={media('rainbow-feature.webp')} alt="" /><span className="tile-caption"><strong>海风慢拍</strong><small>3 首歌曲</small></span>
+            <span className="tile-arrow"><ArrowRight size={17} /></span>
+          </button>
+          <button className="tile tile-favorite" onClick={() => select('favorites')}>
+            <img src={media('love.webp')} alt="" /><span className="tile-caption"><strong>我的收藏</strong><small>{library.favorites.length} 首歌曲</small></span>
+            <span className="tile-arrow"><Heart size={17} /></span>
+          </button>
+        </div>
       </section>
       <section className="home-section">
         <div className="section-heading"><h2>猜你喜欢</h2><button className="quiet-button" onClick={() => select('daily')}>更多 <CaretRight size={15}/></button></div>
@@ -431,7 +453,7 @@ export function App() {
           <Sparkle size={17} /> {enhanced === 'pending' ? '搜索中…' : '增强搜索'}
         </button>
       </PageTitle>
-      <section className="search-section"><div className="section-heading"><h2>共享曲库</h2><span>{queryResults.length} 首</span></div>
+      <section className="search-section"><div className="section-heading"><h2>曲库</h2><span>{queryResults.length} 首</span></div>
         {queryResults.length ? <TrackList {...listProps} ids={queryResults} /> :
           <div className="empty"><MagnifyingGlass size={30}/><strong>曲库里没有找到匹配的歌曲</strong><p>试试其他关键词，或使用增强搜索。</p></div>}
       </section>
@@ -440,12 +462,12 @@ export function App() {
         {enhanced === 'pending' ? <p className="task-status">正在搜索更多来源…</p> :
           externalMatch ? <>
             <TrackList {...listProps} ids={['letters']} onPlay={requireProfile(() => setDialog({ type: 'candidate' }))} />
-            <div className="task-status">点播后会自动添加到共享曲库</div>
+            <div className="task-status">点播后会自动添加到曲库</div>
           </> : <p className="task-status">没有找到更多结果，可以修改关键词再试。</p>}
       </section>}
     </>;
     if (route === 'artists') return <>
-      <PageTitle name="歌手" description="按歌手浏览共享曲库" />
+      <PageTitle name="歌手" description="按歌手浏览曲库" />
       <div className="artist-grid">{artists(catalog).map(artist => <button key={artist.name} className="artist-card"
         onClick={() => select('artist:' + artist.name)}><img src={artist.cover} alt="" /><strong>{artist.name}</strong><small>{artist.songs.length} 首歌曲</small></button>)}</div>
     </>;
@@ -470,9 +492,9 @@ export function App() {
       <TrackList {...listProps} ids={activePlaylist.songs} playlist move={reorder}/>
     </>;
     const pages = {
-      daily: ['每日推荐', '从共享曲库挑选的歌曲', dailyIds],
+      daily: ['每日推荐', '从曲库挑选的歌曲', dailyIds],
       charts: ['排行榜', '大家最近在听的歌曲', chartIds],
-      library: ['共享曲库', '全部 ' + catalog.length + ' 首歌曲', catalog],
+      library: ['曲库', '全部 ' + catalog.length + ' 首歌曲', catalog],
       favorites: ['我的收藏', library.favorites.length + ' 首歌曲', library.favorites],
       history: ['最近播放', library.history.length + ' 首歌曲', library.history],
     };
@@ -547,7 +569,7 @@ export function App() {
       <button className="danger" onClick={() => setDialog({ type: 'delete', playlist: dialog.playlist })}>删除歌单</button>
     </div>;
     if (dialog.type === 'delete') return <div className="dialog-body">
-      <p>确定删除「{dialog.playlist.name}」？歌单里的歌曲仍可在共享曲库找到。</p>
+      <p>确定删除「{dialog.playlist.name}」？歌单里的歌曲仍可在曲库找到。</p>
       <div className="dialog-actions"><button className="button" onClick={() => setDialog(null)}>取消</button>
         <button className="button destructive" onClick={() => {
           setLibrary(current => ({ ...current, playlists: current.playlists.filter(item => item.id !== dialog.playlist.id) }));
@@ -561,41 +583,53 @@ export function App() {
     onPointerMove={fullscreen ? wake : undefined} onKeyDown={fullscreen ? wake : undefined} onFocusCapture={fullscreen ? wake : undefined}>
     <audio ref={player.audio} preload="metadata" {...player.events} />
     {!fullscreen && <div className="window-drag-region" aria-hidden="true" />}
-    <div className="desktop" inert={immersive || undefined} data-stage={immersion}>
+    <div className="desktop" inert={immersive || undefined} data-stage={immersion} data-sidebar-collapsed={sidebarCollapsed}>
       {drawer && <button className="drawer-overlay" aria-label="关闭导航" onClick={() => setDrawer(false)} />}
-      <aside className="sidebar" data-drawer={drawer} aria-label="侧边栏">
-        <button type="button" className="profile" aria-label={profile ? '我的账户' : '登录'}
-          onClick={() => setDialog({ type: profile ? 'account' : 'auth', register: false })}>
-          <span className="avatar"><UserCircle size={30} weight="duotone" /></span>
-          <span className="profile-label"><strong>{profile?.name || '登录 My Music'}</strong><small>{profile ? '我的账户' : '打开个人曲库'}</small></span>
-          <CaretDown className="profile-caret" size={13} />
-        </button>
-        <div className="side-content">
-          <nav className="shortcuts" aria-label="快捷导航">
-            {shortcuts.map(([path, label, Icon]) => <button key={path} title={label} aria-label={label}
-              aria-current={route === path ? 'page' : undefined} onClick={() => select(path)}><Icon size={20} weight={route === path ? 'fill' : 'regular'} /><span>{label}</span></button>)}
-          </nav>
-          <nav className="side-list" aria-label="我的音乐">
-            <h2>我的音乐</h2>
-            {personal.map(([path, label, Icon]) => <button key={path} title={label} aria-label={label}
-              aria-current={route === path ? 'page' : undefined} onClick={() => select(path)}><Icon size={19}/><span>{label}</span></button>)}
-          </nav>
-          <nav className="side-list playlists" aria-label="我的歌单">
-            <div className="playlist-heading"><h2>我的歌单</h2><IconButton icon={Plus} size={17} label="新建歌单" onClick={() => openPlaylistForm()}/></div>
-            <div className="playlist-items">
-              {library.playlists.map(item => <button key={item.id} title={item.name} aria-label={item.name}
-                aria-current={route === 'playlist:' + item.id ? 'page' : undefined} onClick={() => select('playlist:' + item.id)}><Queue size={18} /><span>{item.name}</span></button>)}
-            </div>
-            <div className="sidebar-drag" aria-hidden="true" />
-          </nav>
+      <aside id="sidebar" className="sidebar" data-drawer={drawer} aria-label="侧边栏">
+        <div id="side-navigation" className="side-navigation">
+          <button type="button" className="profile" aria-label={profile ? '我的账户' : '登录'}
+            onClick={() => setDialog({ type: profile ? 'account' : 'auth', register: false })}>
+            <span className="avatar"><UserCircle size={30} weight="duotone" /></span>
+            <span className="profile-label"><strong>{profile?.name || '登录 My Music'}</strong><small>{profile ? '我的账户' : '打开个人曲库'}</small></span>
+            <CaretDown className="profile-caret" size={13} />
+          </button>
+          <div className="side-content">
+            <nav className="shortcuts" aria-label="快捷导航">
+              {shortcuts.map(([path, label, Icon]) => <button key={path} title={label} aria-label={label}
+                aria-current={route === path ? 'page' : undefined} onClick={() => select(path)}><Icon size={20} weight={route === path ? 'fill' : 'regular'} /><span>{label}</span></button>)}
+            </nav>
+            <nav className="side-list" aria-label="我的音乐">
+              <h2>我的音乐</h2>
+              {personal.map(([path, label, Icon]) => <button key={path} title={label} aria-label={label}
+                aria-current={route === path ? 'page' : undefined} onClick={() => select(path)}><Icon size={19}/><span>{label}</span></button>)}
+            </nav>
+            <nav className="side-list playlists" aria-label="我的歌单">
+              <div className="playlist-heading"><h2>我的歌单</h2><IconButton icon={Plus} size={17} label="新建歌单" onClick={() => openPlaylistForm()}/></div>
+              <div className="playlist-items">
+                {library.playlists.map(item => <button key={item.id} title={item.name} aria-label={item.name}
+                  aria-current={route === 'playlist:' + item.id ? 'page' : undefined} onClick={() => select('playlist:' + item.id)}><Queue size={18} /><span>{item.name}</span></button>)}
+              </div>
+              <div className="sidebar-drag" aria-hidden="true" />
+            </nav>
+          </div>
         </div>
-        <button className="side-settings" title="设置" aria-label="设置" aria-current={route === 'settings' ? 'page' : undefined}
-          onClick={() => select('settings')}><GearSix size={20}/><span>设置</span></button>
+        <div className="sidebar-actions">
+          <IconButton className="side-settings" icon={GearSix} label="设置" aria-current={route === 'settings' ? 'page' : undefined}
+            onClick={() => select('settings')} />
+          <IconButton className="sidebar-toggle" icon={sidebarCollapsed ? CaretRight : CaretLeft}
+            label={sidebarCollapsed ? '展开左侧菜单' : '收起左侧菜单'} aria-expanded={!sidebarCollapsed}
+            aria-controls="side-navigation" onClick={() => setSidebarOverride(!sidebarCollapsed)} />
+          <IconButton className="drawer-close" icon={CaretLeft} label="收起左侧菜单" onClick={() => {
+            setDrawer(false);
+            mobileMenu.current?.focus();
+          }} />
+        </div>
       </aside>
       <div className="workspace">
         <main className="content-card">
           <div className="toolbar">
-            <IconButton className="mobile-menu" icon={List} label="展开导航" onClick={() => setDrawer(!drawer)} />
+            <IconButton ref={mobileMenu} className="mobile-menu" icon={List} label={drawer ? '收起左侧菜单' : '展开左侧菜单'}
+              aria-expanded={drawer} aria-controls="sidebar" onClick={() => setDrawer(current => !current)} />
             <div className="toolbar-nav">
               <IconButton icon={ArrowLeft} label="返回" onClick={() => traverse(-1)} disabled={routeTrail.index === 0} size={19}/>
               <IconButton icon={ArrowRight} label="前进" onClick={() => traverse(1)} disabled={routeTrail.index === routeTrail.views.length - 1} size={19}/>
@@ -609,8 +643,7 @@ export function App() {
             <div className="toolbar-actions">
               <IconButton icon={theme === 'dark' ? Moon : Sun} label="切换浅色或深色" size={19}
                 onClick={() => setPreference(theme === 'dark' ? 'light' : 'dark')} />
-              {!windowMode.installed && <button className="install-button" onClick={install} title="安装应用">
-                <DownloadSimple size={17} aria-hidden="true" /><span>安装应用</span></button>}
+              {!windowMode.installed && <IconButton icon={InstallIcon} label="安装应用" onClick={install} />}
             </div>
           </div>
           <div className="scroll-area" ref={scrollArea}>{page()}</div>
@@ -626,7 +659,7 @@ export function App() {
     </ImmersivePlayer>}
     {queueOpen && !immersive && <QueuePanel player={controls} close={() => setQueueOpen(false)} />}
     {importState && !fullscreen && <div className="import-status" role="status">
-      <span>{importState === 'pending' ? '未寄出的信 · 正在添加到共享曲库' : importState === 'saved' ? '未寄出的信 · 已加入共享曲库' : '未寄出的信 · 暂未加入曲库'}</span>
+      <span>{importState === 'pending' ? '未寄出的信 · 正在添加到曲库' : importState === 'saved' ? '未寄出的信 · 已加入曲库' : '未寄出的信 · 暂未加入曲库'}</span>
       {importState === 'failed' ? <button onClick={() => { setImportState('pending'); importTimer.current = setTimeout(() => {
         setCatalog(current => current.includes('letters') ? current : [...current, 'letters']); setImportState('saved');
       }, 1250); }}>重试入库</button> : <IconButton icon={X} label="关闭入库提示" size={15} onClick={() => setImportState(null)} />}

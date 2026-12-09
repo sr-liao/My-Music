@@ -1,0 +1,7 @@
+# The mobile runtime lock hashes these text file types as LF bytes.
+*.mjs text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.css text eol=lf
+*.svg text eol=lf
+worker/index.js text eol=lf

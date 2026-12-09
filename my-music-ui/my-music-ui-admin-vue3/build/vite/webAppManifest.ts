@@ -19,7 +19,7 @@ export function createWebAppManifestPlugin(env: Record<string, string>): Plugin 
       display_override: ['window-controls-overlay'],
       background_color: '#f8fafc',
       icons: [192, 512].map((size) => ({
-        src: `./pwa/icon-${size}.png?v=4`,
+        src: `./pwa/logo-${size}.png`,
         sizes: `${size}x${size}`,
         type: 'image/png',
         purpose: 'any'

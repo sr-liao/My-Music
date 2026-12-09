@@ -17,7 +17,7 @@ const [js, css] = await Promise.all([scriptPath, stylePath].map(path =>
   readFile(new URL(path.replace(/^\//, ''), client), 'utf8')));
 html = html
   .replace(/<link\b[^>]*rel="(?:manifest|apple-touch-icon)"[^>]*>/g, '')
-  .replace('/media/icon-192.png', media['icon-192.png'])
+  .replace('/media/logo-32.png', media['logo-32.png'])
   .replace(/<link\b[^>]*rel="stylesheet"[^>]*>/, () => '<style>' + css + '</style>')
   .replace(/<script\b[^>]*\bsrc="[^"]+"[^>]*><\/script>/, () =>
     '<script>globalThis.myMusicOfflineMedia=' + JSON.stringify(media) + ';</script>' +
