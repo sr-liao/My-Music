@@ -1,0 +1,21 @@
+{
+  "pages": [
+    {
+      "path": "src/pages/index/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "My Music"
+      }
+    },
+    {
+      "path": "src/pages/appearance/index",
+      "style": {
+        "navigationBarTitleText": "外观",
+        "navigationStyle": "custom"
+      }
+    }
+  ],
+  "globalStyle": {
+    "backgroundColor": "#ffffff"
+  }
+}

@@ -1,0 +1,41 @@
+<script setup lang="js">
+import { appearanceOptions } from '../../appearance.js'
+import { useAppearance } from '../../use-appearance.js'
+import { navigation } from '../../navigation.js'
+
+const { preference, dark, choose } = useAppearance()
+function back() {
+  navigation.returnToProfile = true
+  uni.redirectTo({
+    url: '/src/pages/index/index',
+    fail() { navigation.returnToProfile = false }
+  })
+}
+</script>
+
+<template>
+  <view class="page" :class="{ dark: dark }">
+    <view class="heading">
+      <text class="back" :class="{ 'dark-text': dark }" @click="back">‹</text>
+      <text class="heading-text" :class="{ 'dark-text': dark }">外观</text>
+    </view>
+    <view v-for="option in appearanceOptions" :key="option.value" class="setting" @click="choose(option.value)">
+      <text class="label" :class="{ 'dark-text': dark }">{{ option.label }}</text>
+      <text v-if="preference === option.value" class="selected" :class="{ 'dark-selected': dark }">✓</text>
+    </view>
+  </view>
+</template>
+
+<style>
+.page { flex: 1; padding: 12px 16px; background-color: #ffffff; }
+.dark { background-color: #181d1b; }
+.heading, .setting { flex-direction: row; align-items: center; }
+.heading { margin-bottom: 12px; }
+.back { color: #151b19; font-size: 26px; margin-right: 12px; }
+.heading-text { color: #151b19; font-size: 18px; font-weight: 600; }
+.setting { min-height: 52px; justify-content: space-between; }
+.label { color: #151b19; font-size: 16px; }
+.dark-text { color: #f3f6f3; }
+.selected { color: #007643; font-size: 20px; }
+.dark-selected { color: #00eb84; }
+</style>

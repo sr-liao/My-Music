@@ -1,0 +1,9 @@
+{
+  "name": "my-music-ui-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "prepare:h5": "node scripts/prepare-h5.mjs"
+  }
+}

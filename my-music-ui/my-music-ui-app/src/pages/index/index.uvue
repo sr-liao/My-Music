@@ -1,0 +1,123 @@
+<script setup lang="js">
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import { appearanceOptions } from '../../appearance.js'
+import { useAppearance } from '../../use-appearance.js'
+import { navigation } from '../../navigation.js'
+
+const tabs = [
+  { title: '首页', icon: '/static/home.svg' },
+  { title: '曲库', icon: '/static/library.svg' },
+  { title: '我的', icon: '/static/profile.svg' }
+]
+const destinations = ['我的收藏', '最近播放', '外观']
+const initialPage = navigation.returnToProfile ? '我的' : '首页'
+navigation.returnToProfile = false
+const page = ref(initialPage)
+const activeTab = ref(initialPage)
+const query = ref('')
+const { preference, dark, restore } = useAppearance()
+const searchVisible = computed(() => page.value === '首页' || page.value === '曲库')
+const appearanceLabel = computed(() => appearanceOptions.find(item => item.value === preference.value).label)
+const cardSize = ref(Math.max(0, (uni.getWindowInfo().windowWidth - 32) * 0.48))
+const cardStyle = computed(() => ({ width: cardSize.value + 'px', height: cardSize.value + 'px' }))
+const resizeCards = event => { cardSize.value = Math.max(0, (event.size.windowWidth - 32) * 0.48) }
+
+function open(title) {
+  if (title === '外观') {
+    uni.redirectTo({ url: '/src/pages/appearance/index' })
+    return
+  }
+  if (tabs.some(tab => tab.title === title)) activeTab.value = title
+  page.value = title
+  query.value = ''
+}
+
+onShow(restore)
+onMounted(() => {
+  uni.onWindowResize?.(resizeCards)
+})
+onUnmounted(() => {
+  uni.offWindowResize?.(resizeCards)
+})
+</script>
+
+<template>
+  <view class="page" :class="{ dark: dark }">
+    <view v-if="searchVisible" class="search-bar">
+      <input v-model="query" class="search" :class="{ 'dark-search': dark }" :placeholder="page === '曲库' ? '搜索歌手' : '搜索歌名或歌手'" />
+    </view>
+    <view v-else class="heading">
+      <text v-if="page !== activeTab" class="back title" :class="{ 'dark-title': dark }" @click="open(activeTab)">‹</text>
+      <text class="title" :class="{ 'dark-title': dark }">{{ page }}</text>
+    </view>
+    <scroll-view class="content" direction="vertical">
+      <view v-if="page === '首页' && query.trim() === ''" class="main">
+        <text class="section-title" :class="{ 'dark-title': dark }">为你推荐</text>
+        <view class="cards">
+          <view class="feature" :style="cardStyle" @click="open('夜色留声')">
+            <image class="feature-image" src="/static/nocturne.webp" mode="aspectFill" />
+            <text class="feature-title">夜色留声</text>
+          </view>
+          <view class="feature favorite" :style="cardStyle" @click="open('我的收藏')">
+            <text class="favorite-icon">♡</text>
+            <text class="feature-title">我的收藏</text>
+          </view>
+        </view>
+        <view class="section-heading">
+          <text class="section-title" :class="{ 'dark-title': dark }">最近播放</text>
+          <text class="subtle" :class="{ 'dark-subtle': dark }" @click="open('最近播放')">全部 ›</text>
+        </view>
+        <text class="subtle" :class="{ 'dark-subtle': dark }">暂无播放记录</text>
+      </view>
+      <view v-else-if="page === '我的'" class="main">
+        <view v-for="title in destinations" :key="title" class="setting" @click="open(title)">
+          <text class="title" :class="{ 'dark-title': dark }">{{ title }}</text>
+          <text class="subtle" :class="{ 'dark-subtle': dark }">{{ title === '外观' ? appearanceLabel : '0 首' }} ›</text>
+        </view>
+      </view>
+      <view v-else class="main">
+        <text v-if="page === '曲库'" class="section-title" :class="{ 'dark-title': dark }">歌手</text>
+        <text class="subtle" :class="{ 'dark-subtle': dark }">{{ query.trim() ? '没有找到匹配的结果' : '这里还没有歌曲' }}</text>
+      </view>
+    </scroll-view>
+    <view class="tabs" :class="{ 'dark-tabs': dark }">
+      <view v-for="tab in tabs" :key="tab.title" class="tab" @click="open(tab.title)">
+        <image class="tab-icon" :src="tab.icon" mode="aspectFit" />
+        <text class="tab-label" :class="{ 'active-label': activeTab === tab.title, 'dark-tab-label': dark, 'dark-active-label': dark && activeTab === tab.title }">{{ tab.title }}</text>
+      </view>
+    </view>
+  </view>
+</template>
+
+<style>
+.page { flex: 1; background-color: #ffffff; }
+.dark { background-color: #181d1b; }
+.search-bar, .heading { padding: 12px 16px; flex-direction: row; align-items: center; }
+.search { flex: 1; height: 40px; border-radius: 10px; background-color: #e8edeb; padding: 0 14px; color: #151b19; font-size: 14px; }
+.dark-search { background-color: #242b27; color: #f3f6f3; }
+.content { flex: 1; }
+.main { padding: 12px 16px 24px; }
+.section-heading, .setting { flex-direction: row; justify-content: space-between; align-items: center; }
+.section-heading { margin-bottom: 10px; }
+.title, .section-title { color: #151b19; font-size: 18px; font-weight: 600; }
+.dark-title { color: #f3f6f3; }
+.back { margin-right: 12px; font-size: 26px; }
+.subtle { color: #55635e; font-size: 13px; }
+.dark-subtle { color: #aebbb3; }
+.cards { flex-direction: row; justify-content: space-between; margin-top: 12px; margin-bottom: 22px; }
+.feature { border-radius: 8px; overflow: hidden; position: relative; justify-content: flex-end; background-color: #132337; }
+.favorite { background-color: #20392e; }
+.feature-image { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+.feature-title { margin: 12px; color: #ffffff; font-size: 17px; font-weight: 600; }
+.favorite-icon { color: #ffffff; font-size: 56px; text-align: center; }
+.setting { min-height: 52px; padding: 10px 0; }
+.tabs { flex-direction: row; padding: 8px 0; border-top-width: 1px; border-top-style: solid; border-top-color: #dce3df; }
+.dark-tabs { border-top-color: #2b332e; }
+.tab { flex: 1; align-items: center; justify-content: center; }
+.tab-icon { width: 22px; height: 22px; }
+.tab-label { font-size: 11px; color: #5d5d5d; margin-top: 4px; }
+.active-label { color: #080808; font-weight: 600; }
+.dark-tab-label { color: #b3b3b3; }
+.dark-active-label { color: #ffffff; }
+</style>

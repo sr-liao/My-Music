@@ -121,7 +121,7 @@ sequenceDiagram
 
 ## Constraints · 约束
 
-- 用户 Web 以原型 React/Vite 版本为启动基线，在独立生产应用路径实现。原生包沿用 uni-app x 蒸汽模式及 HBuilderX 5.34。
+- 正式前端统一置于 `my-music-ui/`。PC Web 在 `my-music-ui/my-music-ui-web/` 使用 Vue 3、Element Plus 和 JavaScript 开发，以 `prototype/pc/` 为基准。移动 H5、Android 和 iOS 共用 `my-music-ui/my-music-ui-app/`，采用 uni-app x 蒸汽模式与 HBuilderX 5.34，以 `prototype/app/` 为基准。页面使用 `.uvue` 的 `<script lang="js">`，业务模块使用 `.js`。
 - 可共享接口描述、请求夹具和页面验收规则，各端按运行时适配组件和媒体能力。
 - Web 的三类回退和两种 App 的直连是发布验收条件。原型设备壳和模拟播放器用于交互参考。
 
@@ -150,11 +150,11 @@ sequenceDiagram
 
 ## File Structure · 文件位置
 
-- `my-music-ui/my-music-ui-web/src/features/playback/player.ts`，新增 Web 播放适配和播放状态。
-- `my-music-ui/my-music-ui-web/src/features/imports/transfer.ts`，新增浏览器传输和回退调度。
-- `my-music-ui/my-music-ui-web/src/features/library/LibraryPage.tsx`，新增曲库与个人入口。
-- `my-music-ui/my-music-ui-web/public/manifest.webmanifest` 和 `my-music-ui/my-music-ui-web/src/sw.ts`，新增安装入口及静态缓存策略。
-- `my-music-ui/my-music-ui-app/src/features/playback/player.uts` 和 `my-music-ui/my-music-ui-app/src/features/imports/transfer.uts`，新增原生平台适配。
+- `my-music-ui/my-music-ui-web/src/features/playback/player.js`，新增 Web 播放适配和播放状态。
+- `my-music-ui/my-music-ui-web/src/features/imports/transfer.js`，新增浏览器传输和回退调度。
+- `my-music-ui/my-music-ui-web/src/features/library/LibraryPage.vue`，新增曲库与个人入口。
+- `my-music-ui/my-music-ui-web/public/manifest.webmanifest` 和 `my-music-ui/my-music-ui-web/src/sw.js`，新增安装入口及静态缓存策略。
+- `my-music-ui/my-music-ui-app/src/features/playback/player.js` 和 `my-music-ui/my-music-ui-app/src/features/imports/transfer.js`，新增移动端共用的播放及传输逻辑。H5 使用浏览器适配器，Android 和 iOS 使用原生适配器。
 - `my-music-ui/my-music-ui-app/src/pages/index/index.uvue`，新增首屏与导航。
 
 ## Test Module · 测试位置

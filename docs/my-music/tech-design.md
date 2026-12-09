@@ -113,8 +113,8 @@ flowchart TB
 ```mermaid
 flowchart TB
     subgraph Clients["客户端"]
-        Web["桌面和移动 Web · React"]
-        Native["Android 和 iOS · uni-app x"]
+        Web["PC Web · Vue 3 / Element Plus / JavaScript；移动 H5 · uni-app x / JavaScript"]
+        Native["Android 和 iOS · 与移动 H5 共用 uni-app x 工程"]
         Admin["Web 管理端 · Vue 3"]
     end
     subgraph Service["My Music 部署"]
@@ -154,8 +154,9 @@ flowchart TB
 | 服务端 | Java 17、Spring Boot 3.5.16、Maven 3.9 作为 CI 基线 | 复用根 POM、模块化装配、Temurin 17 镜像 |
 | 数据、作业 | MyBatis-Plus 3.5.18.1、H2 2.3.232、Quartz 2.5.2、Flyway 11.x 作为拟固定工具链，实际补丁版本见 §17 | 已有 BOM 和迁移配置。租约使用事务 SQL。无需外部消息队列和独立搜索引擎 |
 | 缓存 | Redis 7.4、Redisson 4.8.0 | 复用现有运行依赖，替换缓存不影响业务状态 |
-| Web / 管理端 | React 19.2.7 与 Vite 8.1.3；管理端沿用 Vue 3.5.41、pnpm 10.28.0 | Web 借用原型组件与资源；授权界面复用现有后台 |
-| 原生 | uni-app x，HBuilderX 5.34 | PRD 客户端基线；原生插件或桥接承担平台音频会话和后台行为 |
+| PC Web | Vue 3、Element Plus、JavaScript，使用 Vite 构建 | 正式应用位于 `my-music-ui/my-music-ui-web/`，以 `prototype/pc/` 为界面和交互基准 |
+| 管理端 | 沿用 `my-music-ui/my-music-ui-admin-vue3/` 的 Vue 3 与现有工具链 | 网盘授权界面复用现有后台能力 |
+| 移动 H5 / 原生 | uni-app x 蒸汽模式、JavaScript、HBuilderX 5.34 | `my-music-ui/my-music-ui-app/` 共用页面与业务逻辑，分别构建 H5、Android 和 iOS。H5 使用 Web 媒体与回退协议，原生音频会话和后台行为由平台插件适配 |
 | 测试与部署 | JUnit Jupiter 5.12.2、Playwright 1.61.1、Temurin 17 JRE、Nginx 1.28、OCI 镜像 | 网盘 Java 适配器使用 JUnit 和 HTTP 夹具验证。Demo 的 `node:test` 仅用于独立验证协议参考。部署与网盘连接均不依赖 Node.js。原生以真实机验收 |
 
 ### 7.2 命名

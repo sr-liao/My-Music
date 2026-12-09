@@ -1,0 +1,57 @@
+{
+	"name": "My Music",
+	"versionName": "0.1.0",
+	"versionCode": 100,
+	"locale": "zh-Hans",
+	"web": {
+		"devServer": {
+			"port": 15174,
+			"strictPort": true
+		}
+	},
+	"uni-app-x": {
+		"vapor": true,
+		"vapor-default-script-lang": "js"
+	},
+	"app": {
+		"defaultAppTheme": "auto",
+		"distribute": {
+			"icons": {
+				"android": {
+					"hdpi": "static/logo-72.png",
+					"xhdpi": "static/logo-96.png",
+					"xxhdpi": "static/logo-144.png",
+					"xxxhdpi": "static/logo-192.png"
+				},
+				"ios": {
+					"appstore": "static/logo-1024.png"
+				}
+			}
+		}
+	},
+	"app-android": {
+		"defaultAppTheme": "auto",
+		"distribute": {
+			"modules": {},
+			"icons": {
+				"hdpi": "static/logo-72.png",
+				"xhdpi": "static/logo-96.png",
+				"xxhdpi": "static/logo-144.png",
+				"xxxhdpi": "static/logo-192.png"
+			},
+			"splashScreens": {
+				"default": {}
+			}
+		}
+	},
+	"app-ios": {
+		"defaultAppTheme": "auto",
+		"distribute": {
+			"modules": {},
+			"icons": {
+				"appstore": "static/logo-1024.png"
+			},
+			"splashScreens": {}
+		}
+	}
+}
