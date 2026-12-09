@@ -55,7 +55,7 @@
 | AC-ID | 优先级 | 预期观测结果 | 场景 | 验证 |
 | --- | --- | --- | --- | --- |
 | AC-001 | P0 | 邮箱注册返回账号 ID，Web 和原生登录后读到同一身份 | US-01 | 在两端使用同一邮箱调用注册和登录 |
-| AC-002 | P0 | 并发注册大小写变体只提交一条身份，失败请求返回 `EMAIL_IN_USE` | US-01 | 两个并行数据库事务，检查成员和邮箱表 |
+| AC-002 | P0 | 并发注册大小写变体只提交一条身份，失败请求返回 `EMAIL_IN_USE` | US-01 | 两个并行数据库事务，检查 `member_user` 中只新增一条对应规范邮箱的会员记录 |
 | AC-003 | P0 | 退出后，原令牌及该会话的媒体票据均无法访问个人数据或媒体 | US-01 | 顺序请求退出、个人数据接口和原票据 |
 | AC-004 | P0 | 普通搜索请求对歌曲海调用数为 0。增强搜索失败时原结果和关键词保留 | US-02 | 上游计数及 503 注入 |
 | AC-005 | P0 | 候选无唯一目标时返回选择提示。未选择前无播放、无导入 | US-02 | 使用多 MP3 来源请求播放会话 |
@@ -98,10 +98,10 @@ flowchart TB
 
 | 决策 | 推荐方案 | 可行备选 | 选择依据 |
 | --- | --- | --- | --- |
-| 服务边界 | 将音乐域作为 Maven 模块装入现有 JVM。数据库任务独立线程池 | 独立 Node 网盘桥接进程复用 Demo，Java 承担身份、任务和数据 | 单 JVM 避免两套运行时和授权状态，部署简单。桥接可以加快早期协议复用，但增加服务间认证、故障恢复和交付成本 |
+| 服务边界 | 将音乐域作为 Maven 模块装入现有 JVM。夸克和百度网盘的服务端授权、令牌刷新、文件读取、上传与校验均由 Java 适配器在同一 JVM 内通过 HTTPS 实现。数据库任务使用独立线程池 | — | Java 进程禁止启动或调用 Node.js 进程连接网盘，包括子进程、独立服务和旁车。Demo 仅作为协议和测试夹具参考 |
 | 任务执行 | H2 状态、租约、fencing token，Quartz 扫描 | Redis Stream 消费组与 H2 状态表 | H2 同事务记录任务及参与关系，崩溃后根据租约接管。Redis 方案吞吐上限高，仍需 outbox 和幂等补投 |
 | 媒体读取 | 浏览器直连优先，并以同源代理回退；原生直连；备份服务端上传 | Web 一律通过服务端读取 | 统一代理便于协议适配，需承担全部流量，无法满足 Web 直连优先的边界。平台实际受限能力由 §17 验证 |
-| 邮箱身份 | 独立规范邮箱映射到会员主键 | 扩展 `member_user.email` 后回填并加唯一约束 | 映射可独立迁移，保留空值与已有资料邮箱的语义。扩列方案表数少，需要处理历史碰撞和后台资料更新 |
+| 邮箱身份 | 注册将规范邮箱直接写入现有 `member_user.email`，登录按该列查找会员。复用现有会员主键，在原列上建立唯一约束，保留无邮箱会员的空值 | — | 会员资料与认证共用一个邮箱来源，无需新增身份表或邮箱字段。存量清理与约束见 §10 |
 | 备份 | 同版本 H2 在线快照并在隔离实例恢复 | 停机复制数据库文件 | 在线快照保证备份时点一致且不依赖停机窗口；停机复制流程较短，代价是每日 02:00 停机 |
 
 嵌入式 H2、两款原生直连和 Web 直连优先由 SRS 决定，替代这些约束需先修订 SRS。单实例的发布与恢复允许短暂停机，容量超过 §12 工程基线后先实测，再评估独立媒体进程或多实例架构。
@@ -156,7 +156,7 @@ flowchart TB
 | 缓存 | Redis 7.4、Redisson 4.8.0 | 复用现有运行依赖，替换缓存不影响业务状态 |
 | Web / 管理端 | React 19.2.7 与 Vite 8.1.3；管理端沿用 Vue 3.5.41、pnpm 10.28.0 | Web 借用原型组件与资源；授权界面复用现有后台 |
 | 原生 | uni-app x，HBuilderX 5.34 | PRD 客户端基线；原生插件或桥接承担平台音频会话和后台行为 |
-| 测试与部署 | JUnit Jupiter 5.12.2、Playwright 1.61.1、Node `node:test`（沿用 Demo）；Temurin 17 JRE、Nginx 1.28、OCI 镜像 | 复用锁文件、现有 Demo 测试命令和部署结构；原生以真实机验收 |
+| 测试与部署 | JUnit Jupiter 5.12.2、Playwright 1.61.1、Temurin 17 JRE、Nginx 1.28、OCI 镜像 | 网盘 Java 适配器使用 JUnit 和 HTTP 夹具验证。Demo 的 `node:test` 仅用于独立验证协议参考。部署与网盘连接均不依赖 Node.js。原生以真实机验收 |
 
 ### 7.2 命名
 
@@ -207,7 +207,7 @@ Java 类用 PascalCase，接口如 `CloudDocumentGateway`，方法、变量和 J
 
 | 数据约束／故障 | 转译 |
 | --- | --- |
-| 邮箱规范值唯一 | 409 `EMAIL_IN_USE`，回滚新会员 |
+| `member_user.email` 规范值唯一 | 409 `EMAIL_IN_USE`，回滚新会员 |
 | 曲目来源唯一、导入来源唯一、任务参与、收藏复合主键、事件重复 | 在原短事务重读或新事务重试，返回既有对象；重复事件改换播放身份或越状态写入为 409 `IMPORT_STATE_INVALID` 或 `INPUT_INVALID` |
 | 作者署名、收藏、歌单条目的歌曲/账号/清单外键 | 404 `REFERENCE_MISSING`，已经确认在入库的自身候选可映射 409 `SONG_PENDING` |
 | 歌单名称空值或长度、条目正序、曲目/位置唯一、版本 | 名称为 400 `PLAYLIST_NAME_INVALID`；非法顺序或版本为 409 `PLAYLIST_ORDER_INVALID` |
@@ -280,8 +280,8 @@ Java 类用 PascalCase，接口如 `CloudDocumentGateway`，方法、变量和 J
 
 | Component | 主要责任 | Depends On | SRS Refs |
 | --- | --- | --- | --- |
-| member-identity | 规范邮箱、注册、严格会员会话生命周期 | — | FR-ACCT-001、NFR-SEC-001、NFR-SEC-002 |
-| cloud-integration | 歌曲海/网盘适配、授权与媒体流 | — | FR-ACCT-002、FR-WEB-002、NFR-SEC-002、NFR-AVL-001 |
+| member-identity | 复用 Member 的邮箱身份、注册、严格会员会话生命周期 | Member | FR-ACCT-001、NFR-SEC-001、NFR-SEC-002 |
+| cloud-integration | JVM 内 Java 供应商适配、授权与媒体流 | — | FR-ACCT-002、FR-WEB-002、NFR-SEC-002、NFR-AVL-001 |
 | catalog-import | 共享曲库、增强搜索、播放会话、导入协调 | member-identity、cloud-integration | FR-FIND-001、FR-FIND-002、FR-FIND-003、FR-PLAY-001、FR-IMPT-001、FR-IMPT-002、FR-IMPT-003、NFR-PERF-001、NFR-REL-001、NFR-MNT-001 |
 | personal-library | 收藏、歌单、播放历史和推荐 | member-identity、catalog-import | FR-LIBR-001、FR-LIBR-002、FR-LIBR-003、FR-RECO-001、NFR-SEC-001、NFR-REL-002 |
 | music-clients | 桌面及移动 Web、Android/iOS 的产品交互与播放器 | member-identity、catalog-import、personal-library | FR-PLAY-001、FR-THEME-001、FR-WEB-001、FR-WEB-002、NFR-PRT-001、NFR-USB-001 |
@@ -439,7 +439,7 @@ stateDiagram-v2
 
 | 表 | 字段及约束 |
 | --- | --- |
-| `music_member_email` | `normalized_email VARCHAR(254)` PK，`member_id BIGINT` FK `member_user` UNIQUE，`created_at TIMESTAMP`。禁止以通用后台资料邮箱作为认证源 |
+| `member_user`（现有） | `id BIGINT` PK。将现有 `email` 列从 `VARCHAR(50)` 扩为 `VARCHAR(254)`，允许 `NULL`，对非空规范邮箱施加唯一约束。注册与会员资料更新统一规范化写入，登录复用同一列和会员主键 |
 | `music_song` | `id UUID` PK，`source_key CHAR(64)` UNIQUE，`title VARCHAR(400)`，`title_search VARCHAR(800)`，`album VARCHAR(400)` nullable，`artwork_ref VARCHAR(256)` nullable，`duration_ms INT` nullable CHECK ≥0，`baidu_object_ref VARCHAR(256)`，`bytes BIGINT CHECK >0`，`registered_at TIMESTAMP` |
 | `music_artist` / `music_song_credit` | 歌手 `id UUID` PK，`name VARCHAR(240)`，`name_search VARCHAR(480)` UNIQUE，`artwork_ref VARCHAR(256)` nullable。署名 `song_id,artist_id` 均 FK、组合 PK，`position SMALLINT CHECK >=0`、同歌曲内位置唯一 |
 | `music_search_result` / `music_source_candidate` | 结果 `id UUID` PK，`owner_id BIGINT` FK，`external_ref VARCHAR(1024)`，`title VARCHAR(400)`，`artist_display VARCHAR(480)` nullable，`expires_at TIMESTAMP`。候选 `id UUID` PK，`result_id UUID` FK cascade，`provider_file_id VARCHAR(256)`，`source_key CHAR(64)`，`display_name VARCHAR(510)`，`format VARCHAR(12)`，`bytes BIGINT` nullable CHECK >0，同结果内文件唯一 |
@@ -457,7 +457,10 @@ stateDiagram-v2
 
 ```mermaid
 erDiagram
-    MEMBER ||--o| MEMBER_EMAIL : "用于登录"
+    MEMBER {
+        BIGINT id PK
+        VARCHAR email UK "可空，存储规范邮箱"
+    }
     MEMBER ||--o{ SEARCH_RESULT : "发起查询"
     SEARCH_RESULT ||--o{ SOURCE_CANDIDATE : "包含"
     MEMBER ||--o{ IMPORT_PARTICIPANT : "参与"
@@ -483,7 +486,7 @@ erDiagram
 
 ### 10.4 迁移
 
-从 V1–V3 基线向后顺序增加 V4 邮箱映射、V5 曲库及入库、V6 个人音乐数据、V7 授权和备份状态，DDL 执行者为 Flyway。V5 只引用已有 `member_user`，V7 音乐模块组装负责供应商初始状态。生产上线前以副本验证全量建库和 V3 升级。已有资料邮箱单独盘点，需要导入时按管理流程确认所有权后映射，现有手机号注册和登录继续可用。由于 H2 DDL 可能先提交，失败后切回旧程序并保留新增表。只有确认可恢复且已评估写入损失时才用部署前快照替换数据库，禁止临时修订已成功迁移脚本。
+从 V1–V3 基线向后顺序增加 V4 会员邮箱列调整、V5 曲库及入库、V6 个人音乐数据、V7 授权和备份状态，DDL 执行者为 Flyway。V4 迁移前在数据库副本上盘点现有邮箱、确认身份归属，并处理规范化后的冲突及不合法值。存在未解决问题时暂停上线。V4 将空白邮箱归为 `NULL`，在原列保存规范邮箱，再建立唯一约束。现有手机号注册和登录继续可用。V5 只引用已有 `member_user`，V7 音乐模块组装负责供应商初始状态。生产上线前以副本验证全量建库、V3 升级和多条 `NULL` 邮箱记录。由于 H2 DDL 可能先提交，失败后切回旧程序并保留兼容的数据库变更。只有确认可恢复且已评估写入损失时才用部署前快照替换数据库，禁止临时修订已成功迁移脚本。
 
 ## 11. 安全设计
 
@@ -552,7 +555,7 @@ erDiagram
 
 | SRS 项 | 实现初版口径 | 冻结前证据或决定 |
 | --- | --- | --- |
-| O1 | 邮箱映射、密码和会话按 §7/§11 | 产品确认误填和注册争议处理，工程用真实框架会话实现验证刷新、隔离和退出 |
+| O1 | 邮箱身份复用 `member_user.email`，校验、存储及会话按 §7、§10、§11 | 产品确认误填和注册争议处理，工程用真实框架会话实现验证刷新、隔离和退出 |
 | O2 | MP3、直连优先、按阶段回退 | 工程使用管理员授权验证原生夸克读取、百度上传及播放所需的接口，并验证 Web CORS/Range 和任务续作。接口能力不足时记录受影响的传输步骤与可行方案。普通用户仅登录 My Music 的产品流程已由 PRD §11、§17 确定 |
 | O3 | 每日 02:00、14 天且至少保留一份、3 次重试、独立密钥和恢复 | 同版本 H2 验证一致性，运维确认保留范围、账号资料和备份运行责任 |
 | O4 | 单安装外观保存，旧数据和浏览缓存由产品评审 | 用户端设计冻结前确认 |
